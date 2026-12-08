@@ -13,6 +13,7 @@ Features:
 """
 import asyncio
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from secrets import token_hex
 from urllib.parse import urlencode, quote
@@ -261,6 +262,23 @@ async def expiry_loop(every=600):
         await asyncio.sleep(every)
 
 
+# ---------------- optional built-in server for pay.html ----------------
+async def start_web():
+    from aiohttp import web
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pay.html")
+
+    async def pay_page(_):
+        return web.FileResponse(path)
+
+    web_app = web.Application()
+    web_app.router.add_get("/pay", pay_page)
+    web_app.router.add_get("/pay.html", pay_page)
+    runner = web.AppRunner(web_app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", C.WEB_PORT).start()
+    log.info("pay page served on port %s", C.WEB_PORT)
+
+
 # ---------------- main ----------------
 async def main():
     global pays, notices, premium_col
@@ -270,6 +288,8 @@ async def main():
 
     await app.start()
     asyncio.create_task(expiry_loop())
+    if C.WEB_PORT:
+        await start_web()
     log.info("Payment bot started")
     await idle()
     await app.stop()
@@ -277,3 +297,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+    
