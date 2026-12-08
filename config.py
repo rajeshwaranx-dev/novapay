@@ -37,7 +37,9 @@ PREMIUM_TZ_AWARE = os.environ.get("PREMIUM_TZ_AWARE", "False").strip().lower() i
 # ---- UPI ----
 UPI_ID = os.environ["UPI_ID"]
 PAYEE_NAME = os.environ.get("PAYEE_NAME", "AskMovies")
-REDIRECT_URL = os.environ["REDIRECT_URL"]      # your Cloudflare Worker URL, e.g. https://pay.yourdomain.com/pay
+REDIRECT_URL = os.environ["REDIRECT_URL"]      # public URL of pay.html, e.g. https://askmovies.online/pay.html
+# Optional: let this bot serve pay.html itself (0 = off). Then point a domain/proxy at this port.
+WEB_PORT = int(os.environ.get("WEB_PORT", "0"))
 
 # ---- Plans: days:price ----
 PLANS = _plans(os.environ.get("PLANS", "30:99,60:179,90:249,365:799"))
