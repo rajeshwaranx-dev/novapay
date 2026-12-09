@@ -401,7 +401,7 @@ async def expiry_loop(every=600):
 # ---------------- main ----------------
 def _client(url):
     if url not in _clients:
-        _clients[url] = AsyncIOMotorClient(url)
+        _clients[url] = AsyncIOMotorClient(url, serverSelectionTimeoutMS=8000)
     return _clients[url]
 
 
@@ -412,7 +412,18 @@ async def main():
     for key, P in C.PRODUCTS.items():
         prem[key] = _client(P["db_url"])[P["db_name"]][P["collection"]]
 
+    # fail loudly at startup if MongoDB is unreachable (wrong URL, or VPS IP not allowed in Atlas)
+    for i, cl in enumerate(_clients.values(), 1):
+        try:
+            await cl.admin.command("ping")
+        except Exception as e:
+            log.error("MongoDB #%s is NOT reachable: %s", i, e)
+            raise SystemExit("Fix the MongoDB connection (URL / Atlas Network Access) and start again.")
+    log.info("MongoDB connections OK (%s)", len(_clients))
+
     await app.start()
+    me = await app.get_me()
+    log.info("Logged in as @%s (id %s)  ->  open https://t.me/%s", me.username, me.id, me.username)
     asyncio.create_task(expiry_loop())
     log.info("Payment bot started with products: %s", ", ".join(C.PRODUCTS))
     await idle()
@@ -421,3 +432,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+        
