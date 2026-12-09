@@ -432,5 +432,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
-        
+    # NOT asyncio.run(): Pyrogram binds its handlers to the default event loop,
+    # asyncio.run() would start a new loop and the handlers would never run.
+    asyncio.get_event_loop().run_until_complete(main())
+    
