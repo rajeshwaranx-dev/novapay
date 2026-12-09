@@ -31,7 +31,7 @@ import config as C
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("paybot")
 
-app = Client("paybot", api_id=C.API_ID, api_hash=C.API_HASH, bot_token=C.BOT_TOKEN)
+app = Client("paybot", api_id=C.API_ID, api_hash=C.API_HASH, bot_token=C.BOT_TOKEN, in_memory=True)
 
 pays = None        # payments log
 notices = None     # which expiries a user was already told about
@@ -421,6 +421,7 @@ async def main():
             raise SystemExit("Fix the MongoDB connection (URL / Atlas Network Access) and start again.")
     log.info("MongoDB connections OK (%s)", len(_clients))
 
+    log.info("Config token belongs to bot id %s", C.BOT_TOKEN.split(":")[0])
     await app.start()
     me = await app.get_me()
     log.info("Logged in as @%s (id %s)  ->  open https://t.me/%s", me.username, me.id, me.username)
