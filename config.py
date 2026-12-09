@@ -18,9 +18,10 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "8154343619:AAEPrL_0pI6dAv1kWon0FGHBSOoa
 ADMINS = [int(x) for x in os.environ.get("ADMINS", "5371238852").replace(",", " ").split()]
 
 # ---- Payment bot's own DB (payments log) ----
-MONGO_URL = os.environ.get("MONGO_URL", "mongodb+srv://rajesh1162005_db_user:novafilter@cluster0.zyooqel.mongodb.net/")
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb+srv://novasub:novasubx@cluster0.puacykp.mongodb.net/")
 DB_NAME = os.environ.get("DB_NAME", "PayBot")
-
+FILTER_DB_URL = os.environ.get("FILTER_DB_URL", "mongodb+srv://rajesh1162005_db_user:novafilter@cluster0.zyooqel.mongodb.net/
+STORE_DB_URL = os.environ.get("STORE_DB_URL", "mongodb+srv://bharath:bharathx@cluster0.7zcyu4q.mongodb.net/?appName=Cluster0"
 # ---- UPI ----
 UPI_ID = os.environ.get("UPI_ID", "0sja8whuwhwh@slc")
 PAYEE_NAME = os.environ.get("PAYEE_NAME", "AskMovies")
