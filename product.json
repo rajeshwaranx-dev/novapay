@@ -1,0 +1,55 @@
+{
+  "filter": {
+    "title": "Auto Filter Bot",
+    "benefits": [
+      "✅ Ad-free direct links",
+      "⚡ No waiting, no shortener"
+    ],
+    "db_name": "FILL_FILTER_DB_NAME",
+    "collection": "users",
+    "plans": {
+      "30": 99,
+      "60": 179,
+      "90": 249,
+      "365": 799
+    },
+    "user_field": "id",
+    "expiry_field": "expiry_time",
+    "expiry_type": "datetime",
+    "tz_aware": false,
+    "notify_expiry": false
+  },
+  "stream": {
+    "title": "Stream Bot",
+    "benefits": [
+      "✅ Ad-free direct links",
+      "🚀 Server 2 (ultra fast / no buffering)",
+      "⚡ No waiting, no shortener"
+    ],
+    "db_name": "FILL_STREAM_DB_NAME",
+    "collection": "FILL_STREAM_COLLECTION",
+    "plans": {
+      "30": 99,
+      "90": 249
+    }
+  },
+  "store": {
+    "title": "File Store Bot",
+    "benefits": [
+      "✅ Premium file access",
+      "⚡ No waiting, no shortener"
+    ],
+    "db_name": "FILL_STORE_DB_NAME",
+    "collection": "FILL_STORE_COLLECTION",
+    "plans": {
+      "7": 19,
+      "30": 49,
+      "90": 129,
+      "180": 229,
+      "365": 399
+    },
+    "expiry_type": "epoch",
+    "user_field": "id",
+    "expiry_field": "expiry_time"
+  }
+}
