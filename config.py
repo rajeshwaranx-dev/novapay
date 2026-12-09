@@ -11,20 +11,20 @@ except ImportError:
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---- Telegram ----
-API_ID = int(os.environ["API_ID", "36628798"])
-API_HASH = os.environ["API_HASH", "8aadda53b69b4182b02bfedecd8a67f7"]
-BOT_TOKEN = os.environ["BOT_TOKEN", "8154343619:AAEPrL_0pI6dAv1kWon0FGHBSOoajYrYM18"]
-ADMINS = [int(x) for x in os.environ["ADMINS", "5371238852"].replace(",", " ").split()]
+# ---- Telegram ----
+API_ID = int(os.environ.get("API_ID", "36628798"))
+API_HASH = os.environ.get("API_HASH", "8aadda53b69b4182b02bfedecd8a67f7")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "8154343619:AAEPrL_0pI6dAv1kWon0FGHBSOoajYrYM18")
+ADMINS = [int(x) for x in os.environ.get("ADMINS", "5371238852").replace(",", " ").split()]
 
 # ---- Payment bot's own DB (payments log) ----
-MONGO_URL = os.environ["MONGO_URL", "mongodb+srv://rajesh1162005_db_user:novafilter@cluster0.zyooqel.mongodb.net/"]
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb+srv://rajesh1162005_db_user:novafilter@cluster0.zyooqel.mongodb.net/")
 DB_NAME = os.environ.get("DB_NAME", "PayBot")
 
 # ---- UPI ----
-UPI_ID = os.environ["UPI_ID", "0sja8whuwhwh@slc"]
+UPI_ID = os.environ.get("UPI_ID", "0sja8whuwhwh@slc")
 PAYEE_NAME = os.environ.get("PAYEE_NAME", "AskMovies")
-REDIRECT_URL = os.environ["REDIRECT_URL", "https://novapayments.vercel.app/"]      # public URL of the payment page, e.g. https://novapayments.vercel.app/
-
+REDIRECT_URL = os.environ.get("REDIRECT_URL", "https://novapayments.vercel.app/")
 # ---- Stats: "today" / "this month" are counted in this timezone ----
 TIMEZONE = os.environ.get("TIMEZONE", "Asia/Kolkata")
 
