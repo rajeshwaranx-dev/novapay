@@ -16,6 +16,7 @@ Features:
   - /stats for admins (today / month / all time, split by product)
 """
 import asyncio
+import html
 import logging
 from datetime import datetime, timedelta, timezone
 from secrets import token_hex
@@ -137,7 +138,8 @@ async def plans_text(key, uid):
 
 # ---------------- filters ----------------
 async def _awaiting(_, __, m):
-    return bool(m.from_user and await pays.find_one({"user_id": m.from_user.id, "status": "awaiting_ss"}))
+    return bool(m.from_user and await pays.find_one(
+        {"user_id": m.from_user.id, "status": {"$in": ["created", "awaiting_ss"]}}))
 
 
 async def _pending(_, __, m):
@@ -187,6 +189,58 @@ async def show_plans(c, q):
     await q.answer()
 
 
+# ---------------- order screens ----------------
+def order_view(pay):
+    """Order details screen: Pay button + Send Payment Screenshot button."""
+    key, days, amount, ref = pay["product"], pay["days"], pay["amount"], pay["_id"]
+    bot_name = app.me.username if getattr(app, "me", None) else ""
+    link = C.REDIRECT_URL + "?" + urlencode(
+        {"order": ref, "amount": amount, "name": title(key), "duration": days, "bot": bot_name},
+        quote_via=quote)
+    text = (
+        "🛍 <b>Your Order Details</b>\n\n"
+        f"📦 Bot: <b>{title(key)}</b>\n"
+        f"⏰ Duration: <b>{days} days</b>\n"
+        f"💵 Amount: <b>₹{amount}</b>\n"
+        f"🏷 Order ID: <code>{ref}</code>\n\n"
+        f"UPI ID: <code>{C.UPI_ID}</code>\n\n"
+        f"1️⃣ Tap <b>Pay</b> and pay exactly ₹{amount}\n"
+        "2️⃣ Then tap <b>Send Payment Screenshot</b>")
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton(f"💸 Pay ₹{amount}", url=link)],
+        [InlineKeyboardButton("📸 Send Payment Screenshot", callback_data=f"ss_{ref}")],
+        [InlineKeyboardButton("⬅️ Change plan", callback_data=f"back_{key}")],
+    ])
+    return text, kb
+
+
+def screenshot_view(pay):
+    """'Ready to send payment screenshot?' screen."""
+    ref, amount = pay["_id"], pay["amount"]
+    text = (
+        "📸 <b>Ready to Send Payment Screenshot?</b>\n\n"
+        f"🏷 Order ID: <code>{ref}</code>\n"
+        f"💵 Amount: <b>₹{amount}</b>\n"
+        f"📦 Plan: {title(pay['product'])} — {pay['days']} days\n\n"
+        "📤 <b>Next step:</b> Send your payment screenshot as a <b>new message</b>\n\n"
+        "✅ <b>Screenshot checklist:</b>\n"
+        f"• Transaction amount: ₹{amount}\n"
+        f"• Order ID in the payment note: {ref}\n"
+        "• Payment status: Success / Completed\n"
+        "• Date and time visible\n"
+        "• Clear and readable image\n\n"
+        "📝 <b>How to send:</b>\n"
+        "1️⃣ Take a clear screenshot of the payment confirmation\n"
+        "2️⃣ Send it as a new photo message (not a reply)\n"
+        "3️⃣ Wait for admin approval\n\n"
+        "⏳ Waiting for your payment screenshot…")
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ Back to Order", callback_data=f"order_{ref}")],
+        [InlineKeyboardButton("🚫 Cancel Order", callback_data=f"cancel_{ref}")],
+    ])
+    return text, kb
+
+
 # ---------------- plan selected ----------------
 @app.on_callback_query(filters.regex(r"^plan_([a-z0-9]+)_(\d+)$"))
 async def choose_plan(c, q):
@@ -201,43 +255,83 @@ async def choose_plan(c, q):
             "⏳ You already have a payment waiting for admin approval. Please wait.",
             show_alert=True)
 
-    await pays.delete_many({"user_id": uid, "status": "awaiting_ss"})
-    amount = C.PRODUCTS[key]["plans"][days]
-    ref = token_hex(3)
-    await pays.insert_one({
-        "_id": ref, "user_id": uid, "name": q.from_user.first_name,
-        "product": key, "days": days, "amount": amount,
-        "status": "awaiting_ss", "created": datetime.utcnow(),
-    })
-
-    link = C.REDIRECT_URL + "?" + urlencode(
-        {"order": ref, "amount": amount, "name": title(key), "duration": days,
-         "bot": (c.me.username if getattr(c, "me", None) else "")},
-        quote_via=quote)
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"💸 Pay ₹{amount}", url=link)],
-        [InlineKeyboardButton("⬅️ Change plan", callback_data=f"back_{key}")],
-    ])
-    await q.message.edit_text(
-        f"💎 <b>{title(key)} — {days} days — ₹{amount}</b>\n\n"
-        f"UPI ID: <code>{C.UPI_ID}</code>\n"
-        f"Ref: <code>{ref}</code>\n\n"
-        "1️⃣ Tap <b>Pay</b> (or pay manually to the UPI ID)\n"
-        "2️⃣ Send the payment screenshot here",
-        reply_markup=kb, parse_mode=HTML)
+    await pays.delete_many({"user_id": uid, "status": {"$in": ["created", "awaiting_ss"]}})
+    pay = {
+        "_id": token_hex(3), "user_id": uid, "name": q.from_user.first_name,
+        "product": key, "days": days, "amount": C.PRODUCTS[key]["plans"][days],
+        "status": "created", "created": datetime.utcnow(),
+    }
+    await pays.insert_one(pay)
+    text, kb = order_view(pay)
+    await q.message.edit_text(text, reply_markup=kb, parse_mode=HTML)
+    await pays.update_one({"_id": pay["_id"]}, {"$set": {"msg_id": q.message.id}})
     await q.answer()
+
+
+async def _my_open_order(q, ref):
+    """The user's own order that has not been submitted yet (or None, after telling the user)."""
+    pay = await pays.find_one(
+        {"_id": ref, "user_id": q.from_user.id, "status": {"$in": ["created", "awaiting_ss"]}})
+    if not pay:
+        await q.answer("This order has expired or was already submitted. Use /premium to start again.",
+                       show_alert=True)
+    return pay
+
+
+# "Send Payment Screenshot" button -> instructions screen
+@app.on_callback_query(filters.regex(r"^ss_([a-f0-9]+)$"))
+async def ask_screenshot(c, q):
+    pay = await _my_open_order(q, q.matches[0].group(1))
+    if not pay:
+        return
+    await pays.update_one({"_id": pay["_id"]}, {"$set": {"status": "awaiting_ss"}})
+    text, kb = screenshot_view(pay)
+    await q.message.edit_text(text, reply_markup=kb, parse_mode=HTML)
+    await q.answer()
+
+
+# back from the instructions screen to the order screen
+@app.on_callback_query(filters.regex(r"^order_([a-f0-9]+)$"))
+async def back_to_order(c, q):
+    pay = await _my_open_order(q, q.matches[0].group(1))
+    if not pay:
+        return
+    await pays.update_one({"_id": pay["_id"]}, {"$set": {"status": "created"}})
+    text, kb = order_view(pay)
+    await q.message.edit_text(text, reply_markup=kb, parse_mode=HTML)
+    await q.answer()
+
+
+@app.on_callback_query(filters.regex(r"^cancel_([a-f0-9]+)$"))
+async def cancel_order(c, q):
+    pay = await _my_open_order(q, q.matches[0].group(1))
+    if not pay:
+        return
+    await pays.delete_one({"_id": pay["_id"]})
+    await q.message.edit_text("🚫 Order cancelled.\n\nUse /premium to start again.")
+    await q.answer("Order cancelled")
 
 
 # ---------------- screenshot received ----------------
 @app.on_message(filters.private & image_msg & awaiting)
 async def got_screenshot(c, m):
     pay = await pays.find_one_and_update(
-        {"user_id": m.from_user.id, "status": "awaiting_ss"},
+        {"user_id": m.from_user.id, "status": {"$in": ["created", "awaiting_ss"]}},
         {"$set": {"status": "pending", "submitted": datetime.utcnow()}})
     if not pay:
         return
     await m.reply("✅ Screenshot received. The admin will verify your payment "
                   "shortly and you'll get a message here.")
+
+    # remove the old buttons (Cancel etc.) from the order message
+    if pay.get("msg_id"):
+        try:
+            await c.edit_message_text(
+                m.chat.id, pay["msg_id"],
+                f"✅ Screenshot received for order <code>{pay['_id']}</code>.\n"
+                "Waiting for admin approval…", parse_mode=HTML)
+        except Exception:
+            pass
 
     caption = (
         "💰 <b>New premium payment</b>\n\n"
@@ -246,6 +340,9 @@ async def got_screenshot(c, m):
         f"🆔 <code>{m.from_user.id}</code>\n"
         f"📦 {pay['days']} days — ₹{pay['amount']}\n"
         f"🧾 Ref: <code>{pay['_id']}</code>")
+    note = (m.caption or "").strip()[:200]
+    if note:
+        caption += f"\n📝 Note: {html.escape(note)}"
     kb = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ Approve", callback_data=f"pay_ok_{pay['_id']}"),
         InlineKeyboardButton("❌ Reject", callback_data=f"pay_no_{pay['_id']}"),
@@ -265,7 +362,10 @@ async def already_pending(c, m):
 # screenshot sent without choosing a plan first
 @app.on_message(filters.private & image_msg & ~awaiting & ~pending & ~filters.user(C.ADMINS))
 async def photo_outside_flow(c, m):
-    await m.reply("ℹ️ Choose a plan with /premium first, then send your payment screenshot.")
+    await m.reply(
+        "ℹ️ Choose a plan with /premium first.\n"
+        "Then pay and send your payment screenshot here.",
+        parse_mode=HTML)
 
 
 # ---------------- admin approve / reject ----------------
@@ -391,7 +491,7 @@ async def expiry_loop(every=600):
                     await notices.update_one({"_id": nid}, {"$set": {"expiry_time": exp}}, upsert=True)
 
             await pays.delete_many(
-                {"status": "awaiting_ss",
+                {"status": {"$in": ["created", "awaiting_ss"]},
                  "created": {"$lte": datetime.utcnow() - timedelta(hours=1)}})
         except Exception as e:
             log.error("expiry_loop error: %s", e)
@@ -436,3 +536,4 @@ if __name__ == "__main__":
     # asyncio.run() would start a new loop and the handlers would never run.
     asyncio.get_event_loop().run_until_complete(main())
     
+     
